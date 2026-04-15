@@ -40,6 +40,14 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
           Carte
         </router-link>
+        <router-link to="/admin/resolved" class="nav-item" @click="sidebarOpen = false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>
+            <polyline points="22,4 12,14.01 9,11.01"/>
+          </svg>
+          Incidents résolus
+          <span v-if="resolvedCount" class="nav-count nav-count--green">{{ resolvedCount }}</span>
+        </router-link>
 
         <router-link to="/admin/agents" class="nav-item" @click="sidebarOpen = false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
@@ -134,6 +142,9 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminDataStore } from '@/stores/adminData'
+import axios from 'axios'
+ 
+const resolvedCount = ref(0)
 
 const auth = useAuthStore()
 const adminData = useAdminDataStore()
@@ -170,6 +181,20 @@ async function handleLogout() {
   await auth.logout()
   router.push('/auth')
 }
+onMounted(async () => {
+  if (auth.user?.role === 'admin' && !adminData.loaded) {
+    await adminData.fetchAll()
+  }
+  // Fetch resolved count for badge
+  try {
+    const res = await axios.get('http://localhost:8000/api/incidents', {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
+      params: { status: 'RESOLU', per_page: 1 }
+    })
+    // If your API returns paginated data with a `total` field:
+    resolvedCount.value = res.data.total ?? (res.data.data ?? res.data).length
+  } catch { /* silent */ }
+})
 </script>
 
 <style scoped>
@@ -226,7 +251,10 @@ async function handleLogout() {
   font-weight: 600;
   margin-right: 2px;
 }
-
+.nav-count--green {
+  background: #064e3b;
+  color: #6ee7b7;
+}
 .nav-group { margin-bottom: 2px; }
 
 .nav-toggle {

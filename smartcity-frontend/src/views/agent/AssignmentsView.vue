@@ -4,12 +4,25 @@
 
     <div v-if="error" class="error-banner">{{ error }}</div>
 
-    <!-- Filters BEFORE the v-if/v-else chain -->
     <div class="filters-bar">
       <div class="search-wrap">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
         <input v-model="search" type="text" placeholder="Rechercher par titre, zone ou catégorie..." class="search-input" />
       </div>
+
+      <select v-model="filterZone" class="filter-select">
+        <option value="">Toutes les zones</option>
+        <option v-for="zone in adminData.zones" :key="zone.id" :value="String(zone.id)">
+          {{ zone.name }}
+        </option>
+      </select>
+
+      <select v-model="filterCategory" class="filter-select">
+        <option value="">Toutes les catégories</option>
+        <option v-for="cat in adminData.categories" :key="cat.id" :value="String(cat.id)">
+          {{ cat.name }}
+        </option>
+      </select>
     </div>
 
     <div v-if="loading" class="empty">Chargement...</div>
@@ -149,11 +162,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import axios from 'axios'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useAdminDataStore } from '@/stores/adminData'
+
+const adminData = useAdminDataStore()
 
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const loading = ref(true)
 const error = ref(null)
 const search = ref('')
@@ -170,15 +189,20 @@ const newComment = ref('')
 const commentError = ref('')
 const submitting = ref(false)
 
+const filterCategory = ref('')
+const filterZone = ref('')
+
 const filteredIncidents = computed(() =>
   incidents.value.filter(i => {
     const q = search.value.toLowerCase()
-    if (!q) return true
-    return (
+    const matchSearch =
+      !q ||
       i.title?.toLowerCase().includes(q) ||
       i.category?.name?.toLowerCase().includes(q) ||
       i.zone?.name?.toLowerCase().includes(q)
-    )
+    const matchCat  = !filterCategory.value || String(i.category_id) === filterCategory.value
+    const matchZone = !filterZone.value     || String(i.zone_id)     === filterZone.value
+    return matchSearch && matchCat && matchZone
   })
 )
 
@@ -190,6 +214,11 @@ const headers = computed(() => ({
 }))
 
 onMounted(async () => {
+  // Seed filters from URL query params (from sidebar clicks)
+  if (!adminData.loaded) await adminData.fetchAll()
+  if (route.query.category_id) filterCategory.value = String(route.query.category_id)
+  if (route.query.zone_id)     filterZone.value     = String(route.query.zone_id)
+
   try {
     const { data } = await axios.get(`${API}/my-assignments`, { headers: headers.value })
     const all = Array.isArray(data) ? data : (data?.data || [])
@@ -200,6 +229,11 @@ onMounted(async () => {
     loading.value = false
   }
 })
+
+watch(() => route.query, (q) => {
+  filterCategory.value = q.category_id ? String(q.category_id) : ''
+  filterZone.value     = q.zone_id     ? String(q.zone_id)     : ''
+}, { deep: true })
 
 function openDetail(inc) {
   detailIncident.value = inc
@@ -358,8 +392,11 @@ function initials(name) {
 
 /* Search bar */
 .filters-bar { margin-bottom: 1.25rem; }
-.search-wrap { display: flex; align-items: center; gap: 8px; background: white; border: 1.5px solid #e2e8f0; border-radius: 8px; padding: 0 12px; max-width: 400px; }
+.search-wrap { display: flex; align-items: center; gap: 8px; background: white; border: 1.5px solid #e2e8f0; border-radius: 8px; padding: 0 12px; flex: 1 }
 .search-input { border: none; outline: none; font-size: 0.85rem; color: #374151; width: 100%; padding: 0.6rem 0; background: transparent; }
+.filters-bar { display: flex; gap: 10px; margin-bottom: 1.25rem; flex-wrap: wrap; }
+.filter-select { padding: 0.55rem 0.875rem; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 0.82rem; color: #374151; background: white; outline: none; cursor: pointer; }
+.filter-select:focus { border-color: #3b82f6; }
 
 @media (max-width: 480px) {
   .modal-overlay { align-items: flex-end; padding: 0; }

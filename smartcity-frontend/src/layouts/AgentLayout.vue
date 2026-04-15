@@ -29,6 +29,54 @@
           </svg>
           Terminées
         </router-link>
+
+        <!-- ZONES -->
+        <div class="nav-section">
+          <button class="nav-section-header" @click="zonesOpen = !zonesOpen">
+            <div class="nav-section-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/></svg>
+              <span>Zones</span>
+              <span v-if="adminData.zones.length" class="nav-badge">{{ adminData.zones.length }}</span>
+            </div>
+            <svg class="chevron" :class="{ open: zonesOpen }" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6,9 12,15 18,9"/></svg>
+          </button>
+          <div class="nav-sub" :class="{ open: zonesOpen }">
+            <div v-if="!adminData.zones.length" class="nav-sub-empty">Aucune zone</div>
+            <router-link
+              v-for="zone in adminData.zones"
+              :key="zone.id"
+              :to="{ path: '/agent/assignments', query: { zone_id: zone.id } }"
+              class="nav-sub-item"
+            >
+              <span class="sub-dot"></span>
+              {{ zone.name }}
+            </router-link>
+          </div>
+        </div>
+
+        <!-- CATEGORIES -->
+        <div class="nav-section">
+          <button class="nav-section-header" @click="catsOpen = !catsOpen">
+            <div class="nav-section-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+              <span>Catégories</span>
+              <span v-if="adminData.categories.length" class="nav-badge">{{ adminData.categories.length }}</span>
+            </div>
+            <svg class="chevron" :class="{ open: catsOpen }" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6,9 12,15 18,9"/></svg>
+          </button>
+          <div class="nav-sub" :class="{ open: catsOpen }">
+            <div v-if="!adminData.categories.length" class="nav-sub-empty">Aucune catégorie</div>
+            <router-link
+              v-for="cat in adminData.categories"
+              :key="cat.id"
+              :to="{ path: '/agent/assignments', query: { category_id: cat.id } }"
+              class="nav-sub-item"
+            >
+              <span class="sub-dot" :style="{ background: cat.color || '#94a3b8' }"></span>
+              {{ cat.name }}
+            </router-link>
+          </div>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
@@ -49,13 +97,30 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useAdminDataStore } from '@/stores/adminData'
+
 const auth = useAuthStore()
+const adminData = useAdminDataStore()
 const router = useRouter()
-const initials = computed(() => auth.user?.name?.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'AG')
-async function handleLogout() { await auth.logout(); router.push('/auth') }
+
+const zonesOpen = ref(false)
+const catsOpen = ref(false)
+
+const initials = computed(() =>
+  auth.user?.name?.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'AG'
+)
+
+onMounted(async () => {
+  if (!adminData.loaded) await adminData.fetchAll()
+})
+
+async function handleLogout() {
+  await auth.logout()
+  router.push('/auth')
+}
 </script>
 
 <style>
@@ -65,6 +130,59 @@ async function handleLogout() { await auth.logout(); router.push('/auth') }
 .nav-item { display: flex; align-items: center; gap: 10px; padding: 0.6rem 0.75rem; border-radius: 8px; color: #94a3b8; text-decoration: none; font-size: 0.875rem; transition: all 0.15s; margin-bottom: 2px; }
 .nav-item:hover { background: rgba(255,255,255,0.06); color: white; }
 .nav-item.router-link-active { background: #0f766e; color: white; }
+
+/* Section headers (Zones / Catégories) */
+.nav-section { margin-top: 6px; }
+.nav-section-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: none;
+  border: none;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.nav-section-header:hover { background: rgba(255,255,255,0.04); color: #94a3b8; }
+.nav-section-left { display: flex; align-items: center; gap: 8px; }
+.nav-badge {
+  background: #1e293b;
+  color: #64748b;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+}
+.chevron { transition: transform 0.2s; color: #475569; flex-shrink: 0; }
+.chevron.open { transform: rotate(180deg); }
+
+/* Sub-items */
+.nav-sub { overflow: hidden; max-height: 0; transition: max-height 0.25s ease; }
+.nav-sub.open { max-height: 400px; }
+.nav-sub-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.45rem 0.75rem 0.45rem 1.75rem;
+  border-radius: 6px;
+  color: #64748b;
+  text-decoration: none;
+  font-size: 0.8rem;
+  transition: all 0.15s;
+  margin-bottom: 1px;
+}
+.nav-sub-item:hover { background: rgba(255,255,255,0.05); color: #94a3b8; }
+.nav-sub-item.router-link-active { color: #5eead4; background: rgba(15,118,110,0.15); }
+.sub-dot { width: 7px; height: 7px; border-radius: 50%; background: #334155; flex-shrink: 0; }
+.nav-sub-empty { padding: 0.35rem 0.75rem 0.35rem 1.75rem; font-size: 0.75rem; color: #334155; font-style: italic; }
+
 .sidebar-footer { margin-top: auto; border-top: 1px solid #1e293b; padding-top: 1rem; display: flex; align-items: center; gap: 10px; }
 .user-info { display: flex; align-items: center; gap: 10px; flex: 1; }
 .avatar { width: 32px; height: 32px; background: #0f766e; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 0.72rem; font-weight: 700; }

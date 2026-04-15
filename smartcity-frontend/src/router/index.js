@@ -19,12 +19,10 @@ const router = createRouter({
         { path: 'zones',      component: () => import('@/views/admin/ZonesView.vue') },
         { path: 'agents',     component: () => import('@/views/admin/AgentsView.vue') },
         { path: 'categories', component: () => import('@/views/admin/CategoriesView.vue') },
-      ]
-    },
+        {path: 'resolved',    component: () => import('@/views/admin/ResolvedIncidents.vue'), }] },
 
     // AGENT
-
-    {
+  {
       path: '/agent',
       component: () => import('@/layouts/AgentLayout.vue'),
       meta: { requiresAuth: true, role: 'agent' },
@@ -45,6 +43,7 @@ const router = createRouter({
         { path: 'dashboard',  component: () => import('@/views/citoyen/DashboardView.vue') },
         { path: 'incidents',  component: () => import('@/views/citoyen/IncidentsView.vue') },
         { path: 'new',        component: () => import('@/views/citoyen/NewIncidentView.vue') },
+        { path: 'map',        component: () => import('@/views/citoyen/MapView.vue') },
       ]
     },
 

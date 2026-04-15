@@ -38,7 +38,6 @@
         <option value="EN_ATTENTE">En attente</option>
         <option value="VALIDE">Validé</option>
         <option value="EN_COURS">En cours</option>
-        <option value="RESOLU">Résolu</option>
         <option value="REJETE">Rejeté</option>
       </select>
       <select v-model="filterCategory" class="filter-select">
@@ -73,7 +72,7 @@
               <th class="col-zone">Zone</th>
               <th class="col-user">Signalé par</th>
               <th>Statut</th>
-              <th class="col-date">Date</th>
+              <th class="col-date">Dernière mise à jour</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -94,17 +93,21 @@
               <td class="col-zone muted">{{ inc.zone?.name || '—' }}</td>
               <td class="col-user muted">{{ inc.user?.name || '—' }}</td>
               <td><span :class="['badge', inc.status]">{{ statusLabel(inc.status) }}</span></td>
-              <td class="col-date muted">{{ formatDate(inc.created_at) }}</td>
+              <td class="col-date muted">{{ formatDate(inc.updated_at) }}</td>
               <td>
                 <div class="action-btns" @click.stop>
                   <select :value="inc.status" @change="updateStatus(inc.id, $event.target.value)" class="status-select">
                     <option value="EN_ATTENTE">En attente</option>
                     <option value="VALIDE">Valider</option>
                     <option value="EN_COURS">En cours</option>
-                    <option value="RESOLU">Résolu</option>
                     <option value="REJETE">Rejeter</option>
                   </select>
-                  <button class="btn-assign" @click="openAssign(inc)">Assigner</button>
+                  <template v-if="inc.assigned_agent_id">
+                    <button class="btn-cancel-assign" @click="unassignIncident(inc)">Annuler</button>
+                  </template>
+                  <template v-else>
+                    <button class="btn-assign" @click="openAssign(inc)">Assigner</button>
+                  </template>
                   <button class="btn-delete" @click="deleteIncident(inc.id)">✕</button>
                 </div>
               </td>
@@ -154,7 +157,7 @@
             </div>
             <div class="detail-row">
               <span class="detail-label">Date</span>
-              <span class="detail-value">{{ formatDate(detailIncident?.created_at) }}</span>
+              <span class="detail-value">{{ formatDate(detailIncident?.updated_at) }}</span>
             </div>
           </div>
         </div>
@@ -247,7 +250,7 @@ onMounted(async () => {
   }
 })
 
-// Keep URL query params in sync with filters (nice for sharing links)
+
 watch([filterCategory, filterZone, filterStatus], () => {
   const query = {}
   if (filterCategory.value) query.category_id = filterCategory.value
@@ -256,7 +259,7 @@ watch([filterCategory, filterZone, filterStatus], () => {
   router.replace({ query })
 })
 
-// Also react if sidebar pushes new query params while already on this page
+
 watch(() => route.query, (q) => {
   if (q.category_id !== undefined) filterCategory.value = String(q.category_id || '')
   if (q.zone_id     !== undefined) filterZone.value     = String(q.zone_id || '')
@@ -286,6 +289,7 @@ function clearFilters() {
 
 const filteredIncidents = computed(() =>
   incidents.value.filter(i => {
+    if (i.status === 'RESOLU') return false  // ← exclude resolved incidents
     const q = search.value.toLowerCase()
     const matchSearch =
       !q ||
@@ -319,7 +323,10 @@ async function updateStatus(id, status) {
       headers: { ...headers(), 'Content-Type': 'application/json' }
     })
     const idx = incidents.value.findIndex(i => i.id === id)
-    if (idx !== -1) incidents.value[idx].status = status
+    if (idx !== -1) {
+      incidents.value[idx].status = status
+      incidents.value[idx].updated_at = new Date().toISOString() // ← bump timestamp
+    }
   } catch (e) {
     alert('Erreur lors du changement de statut.')
   }
@@ -345,10 +352,30 @@ async function confirmAssign() {
     if (idx !== -1) {
       incidents.value[idx].status = 'VALIDE'
       incidents.value[idx].assigned_agent_id = selectedAgent.value
+      incidents.value[idx].updated_at = new Date().toISOString() // ← bump timestamp
     }
     showAssignModal.value = false
   } catch (e) {
     assignError.value = e.response?.data?.message || "Erreur lors de l'assignation."
+  }
+}
+
+async function unassignIncident(inc) {
+  if (!confirm('Annuler l\'assignation de cet incident ?')) return
+  try {
+    await axios.post(
+      `${API}/incidents/${inc.id}/unassign`,
+      {},
+      { headers: { ...headers(), 'Content-Type': 'application/json' } }
+    )
+    const idx = incidents.value.findIndex(i => i.id === inc.id)
+    if (idx !== -1) {
+      incidents.value[idx].assigned_agent_id = null
+      incidents.value[idx].status = 'EN_ATTENTE'
+      incidents.value[idx].updated_at = new Date().toISOString()
+    }
+  } catch (e) {
+    alert("Erreur lors de l'annulation de l'assignation.")
   }
 }
 
@@ -451,6 +478,21 @@ async function deleteIncident(id) {
 .btn-cancel { padding: 0.55rem 1rem; background: white; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 0.85rem; cursor: pointer; }
 .btn-primary { padding: 0.55rem 1.25rem; background: #1a56db; color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-cancel-assign {
+  padding: 4px 10px;
+  background: #fef3c7;
+  color: #92400e;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.btn-cancel-assign:hover {
+  background: #fde68a;
+}
 
 .detail-image { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
 .detail-grid { display: flex; flex-direction: column; }
