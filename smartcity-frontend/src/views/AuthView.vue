@@ -133,19 +133,22 @@
         <!-- Reset Password -->
         <form v-if="mode === 'reset'" @submit.prevent="handleReset" class="form">
           <h2>Nouveau mot de passe</h2>
-          <p class="form-sub">Entrez votre nouveau mot de passe</p>
+          <p class="form-sub">Choisissez votre nouveau mot de passe</p>
+
+          <!-- Token & email are hidden — auto-filled from URL params -->
+          <div v-if="!resetForm.token" class="error-msg">
+            ⚠️ Lien invalide. Veuillez redemander un email de réinitialisation.
+          </div>
 
           <div class="field">
-            <label>Email</label>
-            <input v-model="resetForm.email" type="email" placeholder="vous@exemple.com" required />
-          </div>
-          <div class="field">
-            <label>Token reçu par email</label>
-            <input v-model="resetForm.token" type="text" placeholder="Collez le token ici" required />
-          </div>
-          <div class="field">
             <label>Nouveau mot de passe</label>
-            <input v-model="resetForm.password" type="password" placeholder="••••••••" required />
+            <div class="input-wrap">
+              <input v-model="resetForm.password" :type="showNewPass ? 'text' : 'password'" placeholder="••••••••" required />
+              <button type="button" class="eye-btn" @click="showNewPass = !showNewPass">
+                <svg v-if="!showNewPass" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+              </button>
+            </div>
           </div>
           <div class="field">
             <label>Confirmation</label>
@@ -155,9 +158,9 @@
           <div v-if="resetSuccess" class="success-msg">{{ resetSuccess }}</div>
           <div v-if="error" class="error-msg">{{ error }}</div>
 
-          <button type="submit" class="btn-primary" :disabled="loading">
+          <button type="submit" class="btn-primary" :disabled="loading || !resetForm.token">
             <span v-if="loading" class="spinner"></span>
-            <span v-else>Réinitialiser</span>
+            <span v-else>Réinitialiser le mot de passe</span>
           </button>
 
           <button type="button" class="btn-back" @click="mode = 'login'">← Retour à la connexion</button>
@@ -169,20 +172,45 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import axios from 'axios'
+
+const API = 'http://localhost:8000/api'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 
 const mode = ref('login')
 const showPass = ref(false)
+const showNewPass = ref(false)
 const loading = ref(false)
 const error = ref('')
 
 const loginForm = ref({ email: '', password: '' })
 const registerForm = ref({ name: '', email: '', phone: '', password: '', password_confirmation: '' })
+
+const forgotEmail = ref('')
+const forgotSuccess = ref('')
+const resetSuccess = ref('')
+const resetForm = ref({
+  email: '',
+  token: '',
+  password: '',
+  password_confirmation: ''
+})
+
+// ✅ On mount: check URL for ?mode=reset&token=...&email=...
+// This handles the click from the email reset link
+onMounted(() => {
+  if (route.query.mode === 'reset') {
+    resetForm.value.token = route.query.token || ''
+    resetForm.value.email = route.query.email || ''
+    mode.value = 'reset'
+  }
+})
 
 async function handleLogin() {
   error.value = ''
@@ -194,7 +222,7 @@ async function handleLogin() {
     else if (role === 'agent') router.push('/agent/dashboard')
     else router.push('/citoyen/dashboard')
   } catch (e) {
-    error.value = e.message || 'Identifiants incorrects.'
+    error.value = e.response?.data?.message || e.message || 'Identifiants incorrects.'
   } finally {
     loading.value = false
   }
@@ -207,32 +235,23 @@ async function handleRegister() {
     await auth.register(registerForm.value)
     router.push('/citoyen/dashboard')
   } catch (e) {
-    error.value = e.message || 'Erreur lors de l\'inscription.'
+    error.value = e.response?.data?.message || e.message || "Erreur lors de l'inscription."
   } finally {
     loading.value = false
   }
 }
-const forgotEmail = ref('')
-const forgotSuccess = ref('')
-const resetSuccess = ref('')
-const resetForm = ref({
-  email: '',
-  token: '',
-  password: '',
-  password_confirmation: ''
-})
 
 async function handleForgot() {
   error.value = ''
   forgotSuccess.value = ''
   loading.value = true
   try {
-    await axios.post('http://localhost:8000/api/forgot-password', {
+    await axios.post(`${API}/forgot-password`, {
       email: forgotEmail.value
     }, { headers: { Accept: 'application/json' } })
-    forgotSuccess.value = 'Email envoyé ! Vérifiez votre boîte mail.'
+    forgotSuccess.value = 'Email envoyé ! Cliquez sur le lien dans votre boîte mail pour réinitialiser votre mot de passe.'
   } catch (e) {
-    error.value = e.response?.data?.message || 'Erreur lors de l\'envoi.'
+    error.value = e.response?.data?.message || "Erreur lors de l'envoi."
   } finally {
     loading.value = false
   }
@@ -243,11 +262,15 @@ async function handleReset() {
   resetSuccess.value = ''
   loading.value = true
   try {
-    await axios.post('http://localhost:8000/api/reset-password-token', resetForm.value, {
+    await axios.post(`${API}/reset-password-token`, resetForm.value, {
       headers: { Accept: 'application/json' }
     })
-    resetSuccess.value = 'Mot de passe réinitialisé ! Vous pouvez vous connecter.'
-    setTimeout(() => { mode.value = 'login' }, 2000)
+    resetSuccess.value = 'Mot de passe réinitialisé avec succès ! Redirection...'
+    setTimeout(() => {
+      mode.value = 'login'
+      // Clean URL params
+      router.replace({ query: {} })
+    }, 2000)
   } catch (e) {
     error.value = e.response?.data?.message || 'Token invalide ou expiré.'
   } finally {
@@ -287,7 +310,7 @@ async function handleReset() {
 .stat-label { color: #64748b; font-size: 0.78rem; margin-top: 2px; }
 
 .auth-right {
-  flex: 1; 
+  flex: 1;
   width: 480px;
   display: flex;
   align-items: center;
@@ -336,11 +359,8 @@ async function handleReset() {
 .field input:focus { border-color: #1a56db; }
 
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-row .field { min-width: 0; margin-bottom: 1rem; }
 
-.field-row .field {
-  min-width: 0; 
-  margin-bottom: 1rem;
-}
 .input-wrap { position: relative; }
 .input-wrap input { width: 100%; padding-right: 2.5rem; box-sizing: border-box; }
 .eye-btn {
@@ -359,6 +379,16 @@ async function handleReset() {
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #dc2626;
+  padding: 0.6rem 0.875rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.success-msg {
+  background: #d1fae5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
   padding: 0.6rem 0.875rem;
   border-radius: 8px;
   font-size: 0.85rem;
@@ -394,10 +424,6 @@ async function handleReset() {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-@media (max-width: 768px) {
-  .auth-left { display: none; }
-  .auth-right { width: 100%; }
-}
 .forgot-link {
   text-align: right;
   margin-top: -0.5rem;
@@ -423,13 +449,8 @@ async function handleReset() {
 }
 .btn-back:hover { color: #374151; }
 
-.success-msg {
-  background: #d1fae5;
-  border: 1px solid #a7f3d0;
-  color: #065f46;
-  padding: 0.6rem 0.875rem;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  margin-bottom: 1rem;
+@media (max-width: 768px) {
+  .auth-left { display: none; }
+  .auth-right { width: 100%; }
 }
 </style>

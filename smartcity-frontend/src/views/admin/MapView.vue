@@ -1,8 +1,14 @@
 <template>
   <div class="map-page">
+    <!-- Mobile toggle button -->
+    <button class="sidebar-toggle" @click="panelOpen = !panelOpen" :class="{ open: panelOpen }">
+      <svg v-if="!panelOpen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/></svg>
+      <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <span>{{ panelOpen ? 'Fermer' : `${filteredIncidents.length} incidents` }}</span>
+    </button>
 
     <!-- Sidebar panel -->
-    <div class="map-sidebar">
+    <div class="map-sidebar" :class="{ open: panelOpen }">
       <div class="sidebar-header">
         <h2>Carte des incidents</h2>
         <p class="sidebar-sub">
@@ -11,7 +17,6 @@
         </p>
       </div>
 
-      <!-- Filters -->
       <div class="map-filters">
         <div class="search-wrap">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
@@ -27,14 +32,12 @@
         </div>
       </div>
 
-      <!-- Error state -->
       <div v-if="error" class="error-banner">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12" y2="16"/></svg>
         {{ error }}
         <button class="retry-btn" @click="fetchIncidents">Réessayer</button>
       </div>
 
-      <!-- Loading skeleton -->
       <div v-else-if="loading" class="incident-list">
         <div v-for="n in 5" :key="n" class="skeleton-item">
           <div class="skeleton-dot"></div>
@@ -45,13 +48,11 @@
         </div>
       </div>
 
-      <!-- Empty state -->
       <div v-else-if="filteredIncidents.length === 0" class="empty-state">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
         <p>Aucun incident trouvé</p>
       </div>
 
-      <!-- Incident list -->
       <div v-else class="incident-list">
         <div v-for="inc in filteredIncidents" :key="inc.id"
           :class="['incident-item', { active: selectedId === inc.id }]"
@@ -66,7 +67,6 @@
           </div>
         </div>
 
-        <!-- Load more -->
         <div v-if="hasMorePages" class="load-more-wrap">
           <button class="load-more-btn" :disabled="loadingMore" @click="loadMore">
             {{ loadingMore ? 'Chargement...' : 'Charger plus' }}
@@ -76,10 +76,9 @@
     </div>
 
     <!-- Map container -->
-    <div class="map-container">
+    <div class="map-container" @click="panelOpen = false">
       <div id="map" ref="mapRef"></div>
 
-      <!-- Floating legend -->
       <div class="map-legend">
         <p class="legend-title">Légende</p>
         <div v-for="s in statuses" :key="s.key" class="legend-item">
@@ -88,7 +87,6 @@
         </div>
       </div>
 
-      <!-- Selected incident popup -->
       <div v-if="selectedIncident" class="incident-popup">
         <div class="popup-header">
           <span :class="['badge', selectedIncident.status]">{{ statusLabel(selectedIncident.status) }}</span>
@@ -115,7 +113,7 @@
           </div>
         </div>
         <div class="popup-actions">
-          <button class="btn-sm-outline" @click="$router.push(`/admin/incidents`)">Voir détails</button>
+          <button class="btn-sm-outline" @click="$router.push('/admin/incidents')">Voir détails</button>
         </div>
       </div>
     </div>
@@ -132,6 +130,7 @@ const search    = ref('')
 const activeStatus = ref('')
 const selectedId   = ref(null)
 const selectedIncident = ref(null)
+const panelOpen = ref(false)
 
 const incidents    = ref([])
 const loading      = ref(false)
@@ -143,7 +142,6 @@ const hasMorePages = ref(false)
 let mapInstance  = null
 let markersLayer = null
 
-// ── Status config ──────────────────────────────────────────
 const statuses = [
   { key: 'EN_ATTENTE', label: 'En attente', color: '#f59e0b' },
   { key: 'EN_COURS',   label: 'En cours',   color: '#3b82f6' },
@@ -155,19 +153,14 @@ const statuses = [
 function statusLabel(s) {
   return statuses.find(st => st.key === s)?.label ?? s
 }
-
 function getStatusColor(s) {
   return statuses.find(st => st.key === s)?.color ?? '#94a3b8'
 }
-
 function formatDate(dateStr) {
   if (!dateStr) return '—'
-  return new Date(dateStr).toLocaleDateString('fr-FR', {
-    day: '2-digit', month: '2-digit', year: 'numeric'
-  })
+  return new Date(dateStr).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-// ── Fetch from API ─────────────────────────────────────────
 async function fetchIncidents(page = 1) {
   if (page === 1) {
     loading.value = true
@@ -180,16 +173,13 @@ async function fetchIncidents(page = 1) {
   try {
     const auth = useAuthStore()
     const headers = { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
-
-    // ✅ params declared BEFORE use, and only once
     const params = { page, per_page: 100 }
     if (activeStatus.value) params.status = activeStatus.value
 
-    // ✅ only one `res`, using axios directly with headers
     const res = await axios.get('http://localhost:8000/api/incidents', { headers, params })
     const data = res.data
-
     const items = data.data ?? data
+
     if (page === 1) {
       incidents.value = items
     } else {
@@ -198,7 +188,6 @@ async function fetchIncidents(page = 1) {
 
     currentPage.value  = data.current_page ?? 1
     hasMorePages.value = (data.current_page ?? 1) < (data.last_page ?? 1)
-
   } catch (err) {
     error.value = 'Impossible de charger les incidents.'
     console.error(err)
@@ -212,26 +201,23 @@ async function loadMore() {
   await fetchIncidents(currentPage.value + 1)
 }
 
-// ── Client-side filter (search only — status filtered server-side) ──
 const filteredIncidents = computed(() =>
   incidents.value.filter(i =>
     !search.value || i.title.toLowerCase().includes(search.value.toLowerCase())
   )
 )
 
-// Re-fetch when status filter changes
 watch(activeStatus, () => fetchIncidents(1))
 
-// ── Select incident ────────────────────────────────────────
 function selectIncident(inc) {
   selectedId.value       = inc.id
   selectedIncident.value = inc
+  panelOpen.value = false
   if (mapInstance && inc.latitude && inc.longitude) {
     mapInstance.setView([inc.latitude, inc.longitude], 15, { animate: true })
   }
 }
 
-// ── Leaflet markers ────────────────────────────────────────
 function updateMarkers() {
   if (!mapInstance || !markersLayer) return
   markersLayer.clearLayers()
@@ -241,7 +227,7 @@ function updateMarkers() {
 
     const color = getStatusColor(inc.status)
     const icon  = window.L.divIcon({
-      html: `<div style="width:14px;height:14px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);cursor:pointer;transition:transform .1s;"></div>`,
+      html: `<div style="width:14px;height:14px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);cursor:pointer;"></div>`,
       className: '',
       iconSize:   [14, 14],
       iconAnchor: [7, 7],
@@ -259,7 +245,6 @@ function updateMarkers() {
 
 watch(filteredIncidents, () => updateMarkers())
 
-// ── Init Leaflet ───────────────────────────────────────────
 function initMap() {
   const script  = document.createElement('script')
   script.src    = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
@@ -293,7 +278,27 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.map-page { display: flex; height: 100vh; font-family: 'DM Sans', sans-serif; overflow: hidden; }
+.map-page { display: flex; height: 100vh; font-family: 'DM Sans', sans-serif; overflow: hidden; position: relative; }
+
+/* Mobile toggle button */
+.sidebar-toggle {
+  display: none;
+  position: fixed;
+  top: 66px;
+  left: 12px;
+  z-index: 200;
+  background: #0f172a;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+}
 
 .map-sidebar {
   width: 320px;
@@ -302,6 +307,8 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  flex-shrink: 0;
+  z-index: 100;
 }
 
 .sidebar-header { padding: 1.25rem 1.25rem 0.75rem; border-bottom: 1px solid #e2e8f0; }
@@ -315,22 +322,9 @@ onMounted(async () => {
 .chip { padding: 3px 10px; border: 1px solid #e2e8f0; border-radius: 20px; font-size: 0.72rem; cursor: pointer; color: #64748b; background: white; transition: all 0.15s; }
 .chip:hover { border-color: #94a3b8; }
 
-/* Error */
-.error-banner {
-  margin: 0.75rem 1rem;
-  padding: 0.65rem 0.85rem;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  font-size: 0.78rem;
-  color: #b91c1c;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+.error-banner { margin: 0.75rem 1rem; padding: 0.65rem 0.85rem; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; font-size: 0.78rem; color: #b91c1c; display: flex; align-items: center; gap: 6px; }
 .retry-btn { margin-left: auto; font-size: 0.72rem; color: #1a56db; background: none; border: none; cursor: pointer; text-decoration: underline; }
 
-/* Skeleton */
 .skeleton-item { display: flex; align-items: flex-start; gap: 10px; padding: 0.75rem 1rem; }
 .skeleton-dot { width: 8px; height: 8px; border-radius: 50%; background: #e2e8f0; flex-shrink: 0; margin-top: 5px; }
 .skeleton-lines { flex: 1; display: flex; flex-direction: column; gap: 6px; }
@@ -339,10 +333,8 @@ onMounted(async () => {
 .skeleton-line.short { width: 50%; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
 
-/* Empty */
 .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #94a3b8; font-size: 0.82rem; padding: 2rem; }
 
-/* Incident list */
 .incident-list { flex: 1; overflow-y: auto; padding: 0.5rem 0; }
 .incident-item { display: flex; align-items: flex-start; gap: 10px; padding: 0.75rem 1rem; cursor: pointer; transition: background 0.1s; border-left: 3px solid transparent; }
 .incident-item:hover { background: #f8fafc; }
@@ -353,7 +345,6 @@ onMounted(async () => {
 .item-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .item-zone { font-size: 0.72rem; color: #94a3b8; }
 
-/* Load more */
 .load-more-wrap { padding: 0.75rem 1rem; text-align: center; }
 .load-more-btn { padding: 0.4rem 1.2rem; border: 1px solid #e2e8f0; border-radius: 20px; font-size: 0.78rem; cursor: pointer; color: #64748b; background: white; }
 .load-more-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -382,5 +373,36 @@ onMounted(async () => {
 .popup-actions { display: flex; gap: 8px; padding: 0.75rem 1rem; border-top: 1px solid #f1f5f9; }
 .close-btn { background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 0.9rem; }
 .btn-sm-outline { flex: 1; padding: 0.45rem; border: 1.5px solid #e2e8f0; border-radius: 7px; font-size: 0.78rem; cursor: pointer; color: #374151; background: white; }
-.btn-sm-primary { flex: 1; padding: 0.45rem; border: none; border-radius: 7px; font-size: 0.78rem; cursor: pointer; color: white; background: #1a56db; font-weight: 600; }
+
+/* Responsive */
+@media (max-width: 768px) {
+  .sidebar-toggle { display: flex; }
+
+  .map-sidebar {
+    position: fixed;
+    top: 54px;
+    left: 0;
+    height: calc(100vh - 54px);
+    width: 100%;
+    max-width: 360px;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    border-right: none;
+    box-shadow: 4px 0 20px rgba(0,0,0,0.15);
+  }
+  .map-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .map-container { width: 100%; }
+
+  .map-legend { display: none; }
+
+  .incident-popup {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    bottom: 16px;
+  }
+}
 </style>

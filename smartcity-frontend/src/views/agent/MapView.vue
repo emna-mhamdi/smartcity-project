@@ -1,8 +1,15 @@
 <template>
   <div class="map-page">
 
+    <!-- Mobile toggle button -->
+    <button class="sidebar-toggle" @click="sidebarOpen = !sidebarOpen" :class="{ open: sidebarOpen }">
+      <svg v-if="!sidebarOpen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <span>{{ sidebarOpen ? 'Fermer' : 'Liste' }}</span>
+    </button>
+
     <!-- Sidebar -->
-    <div class="map-sidebar">
+    <div class="map-sidebar" :class="{ 'mobile-open': sidebarOpen }">
       <div class="sidebar-header">
         <h2>Mes interventions</h2>
         <p class="sidebar-sub">
@@ -142,21 +149,20 @@ const loading          = ref(false)
 const error            = ref(null)
 const updatingStatus   = ref(false)
 const pendingStatus    = ref('')
+const sidebarOpen      = ref(false)
 
 let mapInstance  = null
 let markersLayer = null
 
-// ── Status config ──────────────────────────────────────────
 const statuses = [
-  { key: 'VALIDE',     label: 'Validé',     color: '#8b5cf6' },
-  { key: 'EN_COURS',   label: 'En cours',   color: '#3b82f6' },
-  { key: 'RESOLU',     label: 'Résolu',     color: '#10b981' },
+  { key: 'VALIDE',   label: 'Validé',   color: '#8b5cf6' },
+  { key: 'EN_COURS', label: 'En cours', color: '#3b82f6' },
+  { key: 'RESOLU',   label: 'Résolu',   color: '#10b981' },
 ]
 
-// Statuses an agent can transition to
 const agentStatuses = [
-  { key: 'EN_COURS', label: 'En cours',  color: '#3b82f6' },
-  { key: 'RESOLU',   label: 'Résolu',    color: '#10b981' },
+  { key: 'EN_COURS', label: 'En cours', color: '#3b82f6' },
+  { key: 'RESOLU',   label: 'Résolu',   color: '#10b981' },
 ]
 
 function statusLabel(s) {
@@ -186,7 +192,6 @@ function authHeaders() {
   return { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
 }
 
-// ── Fetch agent's assignments ──────────────────────────────
 async function fetchAssignments() {
   loading.value = true
   error.value   = null
@@ -194,7 +199,6 @@ async function fetchAssignments() {
     const res = await axios.get('http://localhost:8000/api/my-assignments', {
       headers: authHeaders()
     })
-    // myAssignments returns a plain array (not paginated)
     incidents.value = res.data
   } catch (err) {
     error.value = 'Impossible de charger vos interventions.'
@@ -204,7 +208,6 @@ async function fetchAssignments() {
   }
 }
 
-// ── Update status ──────────────────────────────────────────
 async function updateStatus(inc, newStatus) {
   updatingStatus.value = true
   pendingStatus.value  = newStatus
@@ -214,7 +217,6 @@ async function updateStatus(inc, newStatus) {
       { status: newStatus },
       { headers: authHeaders() }
     )
-    // Update locally so UI reflects immediately
     inc.status = newStatus
     if (selectedIncident.value?.id === inc.id) {
       selectedIncident.value.status = newStatus
@@ -228,7 +230,6 @@ async function updateStatus(inc, newStatus) {
   }
 }
 
-// ── Client filter ──────────────────────────────────────────
 const filteredIncidents = computed(() =>
   incidents.value.filter(i => {
     const matchSearch = !search.value || i.title.toLowerCase().includes(search.value.toLowerCase())
@@ -239,16 +240,15 @@ const filteredIncidents = computed(() =>
 
 watch(filteredIncidents, () => updateMarkers())
 
-// ── Select ─────────────────────────────────────────────────
 function selectIncident(inc) {
   selectedId.value       = inc.id
   selectedIncident.value = inc
+  sidebarOpen.value      = false // close sidebar on mobile after selection
   if (mapInstance && inc.latitude && inc.longitude) {
     mapInstance.setView([inc.latitude, inc.longitude], 15, { animate: true })
   }
 }
 
-// ── Markers ────────────────────────────────────────────────
 function updateMarkers() {
   if (!mapInstance || !markersLayer) return
   markersLayer.clearLayers()
@@ -274,7 +274,6 @@ function updateMarkers() {
   })
 }
 
-// ── Init map ───────────────────────────────────────────────
 function initMap() {
   const script  = document.createElement('script')
   script.src    = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
@@ -308,9 +307,39 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.map-page { display: flex; height: 100vh; font-family: 'DM Sans', sans-serif; overflow: hidden; }
+.map-page { display: flex; height: 100vh; font-family: 'DM Sans', sans-serif; overflow: hidden; position: relative; }
 
-.map-sidebar { width: 320px; background: white; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; overflow: hidden; }
+/* ── Mobile toggle button ── */
+.sidebar-toggle {
+  display: none;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 500;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+/* ── Sidebar ── */
+.map-sidebar {
+  width: 320px;
+  background: white;
+  border-right: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: transform 0.28s cubic-bezier(0.4,0,0.2,1);
+}
 
 .sidebar-header { padding: 1.25rem 1.25rem 0.75rem; border-bottom: 1px solid #e2e8f0; }
 .sidebar-header h2 { font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0; }
@@ -354,7 +383,8 @@ onMounted(async () => {
 .badge.REJETE     { background: #fee2e2; color: #991b1b; }
 .badge.VALIDE     { background: #e0e7ff; color: #3730a3; }
 
-.map-container { flex: 1; position: relative; }
+/* ── Map ── */
+.map-container { flex: 1; position: relative; min-width: 0; }
 #agent-map { width: 100%; height: 100%; }
 
 .map-legend { position: absolute; top: 16px; right: 16px; background: white; border-radius: 10px; padding: 0.75rem 1rem; border: 1px solid #e2e8f0; z-index: 1000; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
@@ -362,7 +392,19 @@ onMounted(async () => {
 .legend-item { display: flex; align-items: center; gap: 7px; font-size: 0.75rem; color: #64748b; margin-bottom: 4px; }
 .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
-.incident-popup { position: absolute; bottom: 24px; left: 16px; width: 290px; background: white; border-radius: 12px; border: 1px solid #e2e8f0; z-index: 1000; box-shadow: 0 4px 20px rgba(0,0,0,0.12); overflow: hidden; }
+.incident-popup {
+  position: absolute;
+  bottom: 24px;
+  left: 16px;
+  width: 290px;
+  max-width: calc(100vw - 32px);
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  z-index: 1000;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+  overflow: hidden;
+}
 .popup-header { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1rem 0; }
 .popup-title { font-size: 0.88rem; font-weight: 600; color: #0f172a; margin: 6px 1rem 4px; }
 .popup-desc { font-size: 0.78rem; color: #94a3b8; margin: 0 1rem 8px; line-height: 1.4; }
@@ -370,7 +412,6 @@ onMounted(async () => {
 .popup-row { display: flex; align-items: center; gap: 7px; font-size: 0.75rem; color: #64748b; }
 .close-btn { background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 0.9rem; }
 
-/* Status update widget */
 .status-update { padding: 0.75rem 1rem; border-top: 1px solid #f1f5f9; }
 .status-label { font-size: 0.72rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; margin: 0 0 8px; }
 .status-btns { display: flex; gap: 6px; }
@@ -378,4 +419,29 @@ onMounted(async () => {
 .status-btn:hover:not(:disabled) { border-color: #94a3b8; }
 .status-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .status-btn.current { font-weight: 700; }
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .sidebar-toggle { display: flex; }
+
+  .map-sidebar {
+    position: absolute;
+    top: 0; left: 0;
+    height: 100%;
+    z-index: 400;
+    transform: translateX(-100%);
+    box-shadow: 4px 0 20px rgba(0,0,0,0.15);
+  }
+  .map-sidebar.mobile-open { transform: translateX(0); }
+
+  .map-legend { top: auto; bottom: 80px; right: 12px; }
+
+  .incident-popup {
+    bottom: 16px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: 100%;
+  }
+}
 </style>

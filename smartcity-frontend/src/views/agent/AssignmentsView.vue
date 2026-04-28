@@ -10,61 +10,91 @@
         <input v-model="search" type="text" placeholder="Rechercher par titre, zone ou catégorie..." class="search-input" />
       </div>
 
-      <select v-model="filterZone" class="filter-select">
-        <option value="">Toutes les zones</option>
-        <option v-for="zone in adminData.zones" :key="zone.id" :value="String(zone.id)">
-          {{ zone.name }}
-        </option>
-      </select>
+      <div class="selects-row">
+        <select v-model="filterZone" class="filter-select">
+          <option value="">Toutes les zones</option>
+          <option v-for="zone in adminData.zones" :key="zone.id" :value="String(zone.id)">
+            {{ zone.name }}
+          </option>
+        </select>
 
-      <select v-model="filterCategory" class="filter-select">
-        <option value="">Toutes les catégories</option>
-        <option v-for="cat in adminData.categories" :key="cat.id" :value="String(cat.id)">
-          {{ cat.name }}
-        </option>
-      </select>
+        <select v-model="filterCategory" class="filter-select">
+          <option value="">Toutes les catégories</option>
+          <option v-for="cat in adminData.categories" :key="cat.id" :value="String(cat.id)">
+            {{ cat.name }}
+          </option>
+        </select>
+      </div>
     </div>
 
     <div v-if="loading" class="empty">Chargement...</div>
     <div v-else-if="filteredIncidents.length === 0" class="empty">Aucun incident assigné.</div>
-    <div v-else class="table-container">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Titre</th>
-            <th>Catégorie</th>
-            <th>Statut</th>
-            <th>Date</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="inc in filteredIncidents" :key="inc.id" @click="openDetail(inc)" style="cursor:pointer">
-            <td>#{{ inc.id }}</td>
-            <td>{{ inc.title }}</td>
-            <td>{{ inc.category?.name }}</td>
-            <td><span :class="['badge', inc.status]">{{ statusLabel(inc.status) }}</span></td>
-            <td>{{ formatDate(inc.created_at) }}</td>
-            <td>
-              <div class="action-btns">
-                <button v-if="inc.status === 'EN_ATTENTE' || inc.status === 'VALIDE'"
-                  class="btn" @click.stop="updateStatus(inc.id, 'EN_COURS')">
-                  Démarrer
-                </button>
-                <button v-if="inc.status === 'EN_COURS'"
-                  class="btn success" @click.stop="updateStatus(inc.id, 'RESOLU')">
-                  Résoudre
-                </button>
-                <button class="btn comment-btn" @click.stop="openComments(inc)">
-                  💬 Commenter
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+
+    <template v-else>
+      <!-- Desktop table -->
+      <div class="table-container desktop-table">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Titre</th>
+              <th>Catégorie</th>
+              <th>Statut</th>
+              <th>Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="inc in filteredIncidents" :key="inc.id" @click="openDetail(inc)" style="cursor:pointer">
+              <td>{{ inc.title }}</td>
+              <td>{{ inc.category?.name }}</td>
+              <td><span :class="['badge', inc.status]">{{ statusLabel(inc.status) }}</span></td>
+              <td>{{ formatDate(inc.created_at) }}</td>
+              <td>
+                <div class="action-btns">
+                  <button v-if="inc.status === 'EN_ATTENTE' || inc.status === 'VALIDE'"
+                    class="btn" @click.stop="updateStatus(inc.id, 'EN_COURS')">
+                    Démarrer
+                  </button>
+                  <button v-if="inc.status === 'EN_COURS'"
+                    class="btn success" @click.stop="updateStatus(inc.id, 'RESOLU')">
+                    Résoudre
+                  </button>
+                  <button class="btn comment-btn" @click.stop="openComments(inc)">
+                    💬 Commenter
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile cards -->
+      <div class="mobile-cards">
+        <div v-for="inc in filteredIncidents" :key="inc.id" class="mobile-card" @click="openDetail(inc)">
+          <div class="mobile-card-top">
+            <div class="mobile-card-info">
+              <p class="mobile-card-title">{{ inc.title }}</p>
+              <p class="mobile-card-meta">{{ inc.category?.name }} · {{ formatDate(inc.created_at) }}</p>
+            </div>
+            <span :class="['badge', inc.status]">{{ statusLabel(inc.status) }}</span>
+          </div>
+          <div class="action-btns mobile-actions" @click.stop>
+            <button v-if="inc.status === 'EN_ATTENTE' || inc.status === 'VALIDE'"
+              class="btn" @click="updateStatus(inc.id, 'EN_COURS')">
+              Démarrer
+            </button>
+            <button v-if="inc.status === 'EN_COURS'"
+              class="btn success" @click="updateStatus(inc.id, 'RESOLU')">
+              Résoudre
+            </button>
+            <button class="btn comment-btn" @click="openComments(inc)">
+              💬 Commenter
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
 
     <!-- Modal Détail -->
     <div v-if="showDetailModal" class="modal-overlay" @click.self="showDetailModal = false">
@@ -169,7 +199,6 @@ import { useAuthStore } from '@/stores/auth'
 import { useAdminDataStore } from '@/stores/adminData'
 
 const adminData = useAdminDataStore()
-
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
@@ -214,7 +243,6 @@ const headers = computed(() => ({
 }))
 
 onMounted(async () => {
-  // Seed filters from URL query params (from sidebar clicks)
   if (!adminData.loaded) await adminData.fetchAll()
   if (route.query.category_id) filterCategory.value = String(route.query.category_id)
   if (route.query.zone_id)     filterZone.value     = String(route.query.zone_id)
@@ -329,13 +357,30 @@ function initials(name) {
 .error-banner { background: #fee2e2; border: 1px solid #fca5a5; border-radius: 8px; padding: 0.6rem 1rem; font-size: 0.85rem; color: #991b1b; margin-bottom: 1rem; }
 .empty { padding: 2rem; text-align: center; color: #94a3b8; }
 
-.table-container { background: white; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; }
+/* Filters */
+.filters-bar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 1.25rem; }
+.search-wrap { display: flex; align-items: center; gap: 8px; background: white; border: 1.5px solid #e2e8f0; border-radius: 8px; padding: 0 12px; }
+.search-input { border: none; outline: none; font-size: 0.85rem; color: #374151; width: 100%; padding: 0.6rem 0; background: transparent; }
+.selects-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.filter-select { flex: 1; min-width: 140px; padding: 0.55rem 0.875rem; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 0.82rem; color: #374151; background: white; outline: none; cursor: pointer; }
+.filter-select:focus { border-color: #3b82f6; }
+
+/* Desktop table */
+.desktop-table { background: white; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; }
 .table { width: 100%; border-collapse: collapse; }
 .table th { padding: 0.75rem 1rem; text-align: left; font-size: 0.72rem; color: #94a3b8; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; background: #f8fafc; }
 .table td { padding: 0.75rem 1rem; border-top: 1px solid #f1f5f9; color: #374151; font-size: 0.85rem; }
 .table tr:hover td { background: #f8fafc; }
 
-.badge { padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 600; }
+/* Mobile cards */
+.mobile-cards { display: none; flex-direction: column; gap: 10px; }
+.mobile-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem; cursor: pointer; }
+.mobile-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.mobile-card-title { font-size: 0.88rem; font-weight: 600; color: #0f172a; margin: 0 0 3px; }
+.mobile-card-meta { font-size: 0.75rem; color: #94a3b8; margin: 0; }
+.mobile-actions { margin-top: 4px; }
+
+.badge { padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 .badge.EN_ATTENTE { background: #fef3c7; color: #92400e; }
 .badge.VALIDE     { background: #e0e7ff; color: #3730a3; }
 .badge.EN_COURS   { background: #dbeafe; color: #1e40af; }
@@ -351,17 +396,16 @@ function initials(name) {
 
 /* Modals */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1rem; }
-.modal { background: white; border-radius: 16px; width: 480px; max-width: 100%; display: flex; flex-direction: column; }
+.modal { background: white; border-radius: 16px; width: 480px; max-width: 100%; display: flex; flex-direction: column; max-height: 90vh; }
 .modal-detail { width: 560px; }
-.modal-header { display: flex; align-items: flex-start; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid #e2e8f0; }
+.modal-header { display: flex; align-items: flex-start; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid #e2e8f0; flex-shrink: 0; }
 .modal-header h3 { font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0; }
 .modal-sub { font-size: 0.78rem; color: #94a3b8; margin: 3px 0 0; }
 .close-btn { background: none; border: none; font-size: 1rem; color: #94a3b8; cursor: pointer; flex-shrink: 0; }
 .modal-body { padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
-.modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 1rem 1.5rem; border-top: 1px solid #e2e8f0; }
+.modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 1rem 1.5rem; border-top: 1px solid #e2e8f0; flex-shrink: 0; }
 .btn-cancel { padding: 0.55rem 1rem; background: white; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 0.85rem; cursor: pointer; }
 
-/* Detail modal */
 .detail-image { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; margin-bottom: 0.5rem; }
 .detail-grid { display: flex; flex-direction: column; }
 .detail-row { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #f1f5f9; gap: 12px; }
@@ -369,19 +413,18 @@ function initials(name) {
 .detail-label { font-size: 0.72rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; min-width: 90px; padding-top: 2px; }
 .detail-value { font-size: 0.85rem; color: #0f172a; text-align: right; }
 
-/* Comments modal */
-.comments-list { flex: 1; overflow-y: auto; padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 12px; min-height: 120px; max-height: 300px; }
+.comments-list { flex: 1; overflow-y: auto; padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 12px; min-height: 80px; max-height: 260px; }
 .comment-item { display: flex; gap: 10px; }
 .comment-avatar { width: 32px; height: 32px; background: #eff6ff; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #1a56db; font-size: 0.7rem; font-weight: 700; flex-shrink: 0; }
 .comment-content { flex: 1; }
-.comment-header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.comment-header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; flex-wrap: wrap; }
 .comment-author { font-size: 0.82rem; font-weight: 600; color: #0f172a; }
 .comment-date { font-size: 0.72rem; color: #94a3b8; }
 .comment-text { font-size: 0.83rem; color: #374151; line-height: 1.5; margin: 0 0 4px; }
 .btn-delete-comment { background: none; border: none; color: #ef4444; font-size: 0.72rem; cursor: pointer; padding: 0; }
 .btn-delete-comment:hover { text-decoration: underline; }
 
-.comment-form { border-top: 1px solid #e2e8f0; padding: 1rem 1.5rem; }
+.comment-form { border-top: 1px solid #e2e8f0; padding: 1rem 1.5rem; flex-shrink: 0; }
 .comment-input { width: 100%; padding: 0.65rem 0.875rem; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 0.85rem; font-family: 'Segoe UI', sans-serif; outline: none; resize: vertical; box-sizing: border-box; }
 .comment-input:focus { border-color: #0f766e; }
 .error-msg { color: #dc2626; font-size: 0.78rem; margin: 6px 0; }
@@ -390,17 +433,15 @@ function initials(name) {
 .btn-submit { padding: 0.5rem 1.25rem; background: #0f766e; color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* Search bar */
-.filters-bar { margin-bottom: 1.25rem; }
-.search-wrap { display: flex; align-items: center; gap: 8px; background: white; border: 1.5px solid #e2e8f0; border-radius: 8px; padding: 0 12px; flex: 1 }
-.search-input { border: none; outline: none; font-size: 0.85rem; color: #374151; width: 100%; padding: 0.6rem 0; background: transparent; }
-.filters-bar { display: flex; gap: 10px; margin-bottom: 1.25rem; flex-wrap: wrap; }
-.filter-select { padding: 0.55rem 0.875rem; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 0.82rem; color: #374151; background: white; outline: none; cursor: pointer; }
-.filter-select:focus { border-color: #3b82f6; }
+/* Responsive */
+@media (max-width: 768px) {
+  .page { padding: 1rem; }
+  .desktop-table { display: none; }
+  .mobile-cards { display: flex; }
+}
 
 @media (max-width: 480px) {
   .modal-overlay { align-items: flex-end; padding: 0; }
-  .modal { border-radius: 16px 16px 0 0; width: 100%; max-height: 90vh; }
-  .modal-body { overflow-y: auto; }
+  .modal { border-radius: 16px 16px 0 0; width: 100%; max-height: 92vh; }
 }
 </style>

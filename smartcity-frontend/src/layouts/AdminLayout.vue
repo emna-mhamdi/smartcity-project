@@ -40,6 +40,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
           Carte
         </router-link>
+
         <router-link to="/admin/resolved" class="nav-item" @click="sidebarOpen = false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>
@@ -116,7 +117,7 @@
       <div class="sidebar-footer">
         <div class="user-info">
           <div class="avatar">{{ initials }}</div>
-          <div>
+          <div class="user-text">
             <p class="user-name">{{ auth.user?.name }}</p>
             <p class="user-role">{{ roleLabel }}</p>
           </div>
@@ -143,9 +144,8 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminDataStore } from '@/stores/adminData'
 import axios from 'axios'
- 
-const resolvedCount = ref(0)
 
+const resolvedCount = ref(0)
 const auth = useAuthStore()
 const adminData = useAdminDataStore()
 const router = useRouter()
@@ -166,6 +166,13 @@ onMounted(async () => {
   if (auth.user?.role === 'admin' && !adminData.loaded) {
     await adminData.fetchAll()
   }
+  try {
+    const res = await axios.get('http://localhost:8000/api/incidents', {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
+      params: { status: 'RESOLU', per_page: 1 }
+    })
+    resolvedCount.value = res.data.total ?? (res.data.data ?? res.data).length
+  } catch { /* silent */ }
 })
 
 function isActiveFilter(key, id) {
@@ -181,20 +188,6 @@ async function handleLogout() {
   await auth.logout()
   router.push('/auth')
 }
-onMounted(async () => {
-  if (auth.user?.role === 'admin' && !adminData.loaded) {
-    await adminData.fetchAll()
-  }
-  // Fetch resolved count for badge
-  try {
-    const res = await axios.get('http://localhost:8000/api/incidents', {
-      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
-      params: { status: 'RESOLU', per_page: 1 }
-    })
-    // If your API returns paginated data with a `total` field:
-    resolvedCount.value = res.data.total ?? (res.data.data ?? res.data).length
-  } catch { /* silent */ }
-})
 </script>
 
 <style scoped>
@@ -219,10 +212,27 @@ onMounted(async () => {
 .sidebar::-webkit-scrollbar-track { background: transparent; }
 .sidebar::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 2px; }
 
-.sidebar-brand { display: flex; align-items: center; gap: 10px; color: white; font-size: 16px; font-weight: 700; margin-bottom: 2rem; padding: 0 0.5rem; flex-shrink: 0; }
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: white;
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 2rem;
+  padding: 0 0.5rem;
+  flex-shrink: 0;
+}
 
 .nav { flex: 1; }
-.nav-section { color: #475569; font-size: 0.7rem; letter-spacing: 1px; text-transform: uppercase; padding: 0 0.5rem; margin: 1rem 0 0.5rem; }
+.nav-section {
+  color: #475569;
+  font-size: 0.7rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 0 0.5rem;
+  margin: 1rem 0 0.5rem;
+}
 
 .nav-item {
   display: flex;
@@ -237,6 +247,7 @@ onMounted(async () => {
   text-decoration: none;
   margin-bottom: 2px;
   width: 100%;
+  box-sizing: border-box;
 }
 .nav-item:hover { background: rgba(255,255,255,0.06); color: white; }
 .nav-item.router-link-active { background: #1e40af; color: white; }
@@ -251,10 +262,8 @@ onMounted(async () => {
   font-weight: 600;
   margin-right: 2px;
 }
-.nav-count--green {
-  background: #064e3b;
-  color: #6ee7b7;
-}
+.nav-count--green { background: #064e3b; color: #6ee7b7; }
+
 .nav-group { margin-bottom: 2px; }
 
 .nav-toggle {
@@ -271,6 +280,7 @@ onMounted(async () => {
   background: none;
   border: none;
   text-align: left;
+  box-sizing: border-box;
 }
 .nav-toggle:hover { background: rgba(255,255,255,0.06); color: white; }
 
@@ -307,23 +317,43 @@ onMounted(async () => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  box-sizing: border-box;
 }
 .sub-item:hover { background: rgba(255,255,255,0.05); color: #94a3b8; }
 .sub-item.active { background: rgba(26,86,219,0.2); color: #60a5fa; }
-.sub-manage { color: #475569; border-bottom: 1px solid #1e293b; margin-bottom: 4px; padding-bottom: 6px; border-radius: 0; }
+.sub-manage {
+  color: #475569;
+  border-bottom: 1px solid #1e293b;
+  margin-bottom: 4px;
+  padding-bottom: 6px;
+  border-radius: 0;
+}
 .sub-manage:hover { color: #94a3b8; background: none; }
-
 .sub-empty { font-size: 0.72rem; color: #334155; padding: 0.3rem 0.5rem; font-style: italic; }
-
 .cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
-/* Submenu transition */
 .submenu-enter-active, .submenu-leave-active { transition: opacity 0.15s, transform 0.15s; }
 .submenu-enter-from, .submenu-leave-to { opacity: 0; transform: translateY(-4px); }
 
-.sidebar-footer { margin-top: 1.5rem; border-top: 1px solid #1e293b; padding-top: 1rem; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.sidebar-footer {
+  margin-top: 1.5rem;
+  border-top: 1px solid #1e293b;
+  padding-top: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
 .user-info { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-.avatar { width: 32px; height: 32px; background: #1e40af; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 0.72rem; font-weight: 700; flex-shrink: 0; }
+.user-text { min-width: 0; }
+.avatar {
+  width: 32px; height: 32px;
+  background: #1e40af;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: white; font-size: 0.72rem; font-weight: 700;
+  flex-shrink: 0;
+}
 .user-name { color: white; font-size: 0.8rem; font-weight: 600; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-role { color: #64748b; font-size: 0.7rem; margin: 0; }
 .logout-btn { background: none; border: none; color: #64748b; cursor: pointer; padding: 6px; border-radius: 6px; flex-shrink: 0; }
@@ -344,13 +374,23 @@ onMounted(async () => {
   border-bottom: 1px solid #1e293b;
 }
 .topbar-brand { color: white; font-size: 15px; font-weight: 700; }
-.hamburger { background: none; border: 1px solid #334155; border-radius: 6px; padding: 5px 7px; cursor: pointer; color: #94a3b8; display: flex; align-items: center; justify-content: center; }
+.hamburger {
+  background: none;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 5px 7px;
+  cursor: pointer;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 45; }
 
 @media (max-width: 1024px) {
   .topbar { display: flex; }
-  .sidebar { transform: translateX(-100%); }
+  .sidebar { transform: translateX(-100%); top: 0; }
   .sidebar.open { transform: translateX(0); }
   .content { margin-left: 0; padding-top: 54px; }
 }

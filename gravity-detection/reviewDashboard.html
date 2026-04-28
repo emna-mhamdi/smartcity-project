@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Label Review Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg:       #0d0f14;
+    --surface:  #151820;
+    --border:   #232736;
+    --accent:   #f0c040;
+    --green:    #3dffa0;
+    --yellow:   #f0c040;
+    --red:      #ff4d6d;
+    --muted:    #6b7280;
+    --text:     #e8eaf0;
+    --mono:     'Space Mono', monospace;
+    --sans:     'DM Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+
+  /* ── TOP BAR ── */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  }
+  header h1 {
+    font-family: var(--mono);
+    font-size: 13px; letter-spacing: 2px;
+    color: var(--accent); text-transform: uppercase;
+    flex: 1 1 180px;
+  }
+  .stats-bar {
+    display: flex; gap: 24px; flex-wrap: wrap;
+  }
+  .stat {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--muted);
+  }
+  .stat strong { color: var(--text); font-family: var(--mono); font-size: 15px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.green  { background: var(--green); }
+  .dot.yellow { background: var(--yellow); }
+  .dot.red    { background: var(--red); }
+
+  /* ── CONTROLS ── */
+  .controls {
+    padding: 14px 28px;
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* row divider label */
+  .ctrl-label {
+    font-family: var(--mono); font-size: 10px; letter-spacing: 1.5px;
+    color: var(--muted); text-transform: uppercase;
+    padding-right: 4px;
+  }
+
+  .divider {
+    width: 1px; height: 28px; background: var(--border); margin: 0 6px;
+  }
+
+  .btn {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
+    padding: 7px 14px; border: 1px solid var(--border);
+    background: transparent; color: var(--muted);
+    cursor: pointer; border-radius: 4px; transition: all .15s;
+    text-transform: uppercase;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* status filter active */
+  .btn.active-status { border-color: var(--accent); color: var(--accent); }
+
+  /* gravity filter active states */
+  .btn.active-low    { border-color: var(--green);  color: var(--green); }
+  .btn.active-medium { border-color: var(--yellow); color: var(--yellow); }
+  .btn.active-high   { border-color: var(--red);    color: var(--red); }
+  .btn.active-grav   { border-color: var(--accent); color: var(--accent); }
+
+  .spacer { flex: 1; }
+  #search {
+    font-family: var(--mono); font-size: 12px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 8px 14px; border-radius: 4px;
+    width: 200px; outline: none;
+  }
+  #search:focus { border-color: var(--accent); }
+  label[for=jsonFile] {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
+    padding: 7px 14px; border: 1px solid var(--accent);
+    color: var(--accent); cursor: pointer; border-radius: 4px;
+    text-transform: uppercase;
+  }
+  #jsonFile { display: none; }
+
+  /* ── GRID ── */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px; padding: 24px 28px;
+  }
+
+  /* ── CARD ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden;
+    transition: transform .15s, border-color .15s;
+    position: relative;
+  }
+  .card:hover { transform: translateY(-2px); }
+
+  .card.review    { border-color: var(--yellow); }
+  .card.uncertain { border-color: var(--red); }
+  .card.approved  { border-color: var(--green); opacity: .55; }
+
+  .review-badge {
+    position: absolute; top: 10px; right: 10px; z-index: 2;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 1px;
+    padding: 3px 8px; border-radius: 3px; text-transform: uppercase;
+    font-weight: 700;
+  }
+  .badge-review    { background: rgba(240,192,64,.15); color: var(--yellow); border: 1px solid var(--yellow); }
+  .badge-uncertain { background: rgba(255,77,109,.15); color: var(--red);    border: 1px solid var(--red); }
+  .badge-ok        { background: rgba(61,255,160,.1);  color: var(--green);  border: 1px solid var(--green); }
+
+  .img-wrap {
+    height: 180px; overflow: hidden;
+    background: #1a1d26;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 48px;
+  }
+  .img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+
+  .card-body { padding: 14px 16px; }
+
+  .filename {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    margin-bottom: 10px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .label-row {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .tag {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .5px;
+    padding: 3px 8px; border-radius: 3px;
+  }
+  .tag-cat   { background: #1e2640; color: #8ba4ff; border: 1px solid #2a3560; }
+  .tag-grav  { font-weight: 700; }
+  .grav-low    { background: rgba(61,255,160,.1);  color: var(--green); border: 1px solid rgba(61,255,160,.3); }
+  .grav-medium { background: rgba(240,192,64,.1);  color: var(--yellow);border: 1px solid rgba(240,192,64,.3); }
+  .grav-high   { background: rgba(255,77,109,.1);  color: var(--red);   border: 1px solid rgba(255,77,109,.3); }
+  .grav-unknown { background: #1a1d26; color: var(--muted); border: 1px solid var(--border); }
+
+  .conf-row { margin-bottom: 10px; }
+  .conf-label { font-size: 11px; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; }
+  .conf-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .conf-fill { height: 100%; border-radius: 2px; transition: width .3s; }
+
+  .reasoning {
+    font-size: 12px; color: var(--muted); line-height: 1.5;
+    margin-bottom: 12px; font-style: italic;
+  }
+
+  .flags {
+    display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .flag {
+    font-size: 10px; font-family: var(--mono);
+    padding: 2px 7px; background: #1a1d26;
+    border: 1px solid var(--border); border-radius: 3px;
+    color: var(--muted);
+  }
+
+  .card-actions { display: flex; gap: 8px; }
+  .act-btn {
+    flex: 1; padding: 8px; border-radius: 4px;
+    font-family: var(--mono); font-size: 11px;
+    letter-spacing: 1px; cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--muted);
+    transition: all .15s; text-transform: uppercase;
+  }
+  .act-btn:hover { border-color: var(--green); color: var(--green); }
+  .act-btn.fix-btn:hover { border-color: var(--yellow); color: var(--yellow); }
+
+  /* ── MODAL ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,0,0,.8); backdrop-filter: blur(4px);
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 28px; width: 480px; max-width: 95vw;
+  }
+  .modal h3 {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 2px;
+    color: var(--accent); text-transform: uppercase; margin-bottom: 20px;
+  }
+  .form-group { margin-bottom: 16px; }
+  .form-group label {
+    display: block; font-size: 12px; color: var(--muted);
+    margin-bottom: 6px; font-family: var(--mono);
+  }
+  .form-group select, .form-group textarea {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 12px; border-radius: 4px;
+    font-family: var(--sans); font-size: 13px; outline: none;
+  }
+  .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); }
+  .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .modal-save {
+    flex: 1; padding: 10px; background: var(--accent); color: #0d0f14;
+    border: none; border-radius: 4px; font-family: var(--mono);
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  .modal-cancel {
+    padding: 10px 20px; background: transparent;
+    border: 1px solid var(--border); color: var(--muted);
+    border-radius: 4px; font-family: var(--mono); font-size: 12px;
+    cursor: pointer; letter-spacing: 1px; text-transform: uppercase;
+  }
+
+  /* ── EMPTY ── */
+  .empty {
+    grid-column: 1/-1; text-align: center; padding: 80px 20px;
+    color: var(--muted); font-family: var(--mono); font-size: 13px;
+    letter-spacing: 2px;
+  }
+
+  /* ── EXPORT TOAST ── */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px; z-index: 300;
+    background: var(--green); color: #0d0f14;
+    font-family: var(--mono); font-size: 12px;
+    padding: 12px 20px; border-radius: 4px;
+    transform: translateY(80px); opacity: 0;
+    transition: all .3s; letter-spacing: 1px;
+  }
+  .toast.show { transform: none; opacity: 1; }
+
+  /* ── ACTIVE FILTER INDICATOR ── */
+  .filter-summary {
+    width: 100%; padding: 8px 28px;
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    letter-spacing: 1px;
+  }
+  .filter-summary span { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ Label Review Dashboard</h1>
+  <div class="stats-bar">
+    <div class="stat"><span class="dot green"></span><strong id="s-ok">0</strong> Auto-labeled</div>
+    <div class="stat"><span class="dot yellow"></span><strong id="s-review">0</strong> Needs Review</div>
+    <div class="stat"><span class="dot red"></span><strong id="s-uncertain">0</strong> Uncertain</div>
+    <div class="stat"><span class="dot" style="background:#8ba4ff"></span><strong id="s-total">0</strong> Total</div>
+  </div>
+</header>
+
+<div class="controls">
+  <!-- File loader -->
+  <label for="jsonFile">📂 Load labels.json</label>
+  <input type="file" id="jsonFile" accept=".json,.csv" />
+
+  <div class="divider"></div>
+
+  <!-- Status filters -->
+  <span class="ctrl-label">Status</span>
+  <button class="btn active-status" onclick="setStatusFilter('all', this)">All</button>
+  <button class="btn" onclick="setStatusFilter('review', this)">🟡 Review</button>
+  <button class="btn" onclick="setStatusFilter('uncertain', this)">🔴 Uncertain</button>
+  <button class="btn" onclick="setStatusFilter('approved', this)">🟢 Approved</button>
+
+  <div class="divider"></div>
+
+  <!-- Gravity filters -->
+  <span class="ctrl-label">Gravity</span>
+  <button class="btn active-grav" onclick="setGravityFilter('all', this)">All</button>
+  <button class="btn" onclick="setGravityFilter('low', this)"  style="color:#3dffa0">🟢 Low</button>
+  <button class="btn" onclick="setGravityFilter('medium', this)" style="color:#f0c040">🟡 Medium</button>
+  <button class="btn" onclick="setGravityFilter('high', this)"  style="color:#ff4d6d">🔴 High</button>
+  <button class="btn" onclick="setGravityFilter('unknown', this)">⚪ Unknown</button>
+
+  <div class="spacer"></div>
+  <input id="search" placeholder="Search filename…" oninput="renderGrid()" />
+  <button class="btn" onclick="exportCSV()">⬇ Export CSV</button>
+</div>
+
+<!-- Active filter summary -->
+<div class="filter-summary" id="filterSummary" style="display:none">
+  Showing <span id="filterDesc">all</span> — <span id="filterCount">0</span> items
+</div>
+
+<div class="grid" id="grid">
+  <div class="empty">Load a labels.json file to get started</div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h3>✏ Correct Label</h3>
+    <input type="hidden" id="edit-idx" />
+    <div class="form-group">
+      <label>Category</label>
+      <select id="edit-cat">
+        <option value="road_crack">Road Crack</option>
+        <option value="street_light">Street Light</option>
+        <option value="garbage">Garbage</option>
+        <option value="water_flood">Water / Flood</option>
+        <option value="wall_crack">Wall Crack</option>
+        <option value="fallen_tree">Fallen Tree</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Gravity</label>
+      <select id="edit-grav">
+        <option value="low">Low 🟢</option>
+        <option value="medium">Medium 🟡</option>
+        <option value="high">High 🔴</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Notes (optional)</label>
+      <textarea id="edit-notes" rows="3" placeholder="Why did you change this label?"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="modal-save" onclick="saveEdit()">Save & Approve</button>
+      <button class="modal-cancel" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let allData = [];
+let statusFilter  = 'all';
+let gravityFilter = 'all';
+
+// ── Load JSON ─────────────────────────────────────────────────────────────────
+document.getElementById('jsonFile').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      let raw = JSON.parse(ev.target.result);
+      allData = raw.map((item, i) => ({
+        ...item,
+        _id: i,
+        _approved: false,
+        _corrected: false,
+        _notes: '',
+        flags: typeof item.flags === 'string'
+          ? item.flags.split('|').filter(Boolean)
+          : (item.flags || [])
+      }));
+      updateStats(); renderGrid();
+    } catch {
+      showToast('❌ Invalid JSON file');
+    }
+  };
+  reader.readAsText(file);
+});
+
+// ── Stats ─────────────────────────────────────────────────────────────────────
+function updateStats() {
+  const review    = allData.filter(d => d.needs_review && !d.is_uncertain && !d._approved).length;
+  const uncertain = allData.filter(d => d.is_uncertain && !d._approved).length;
+  const ok        = allData.filter(d => !d.needs_review && !d.is_uncertain).length;
+  document.getElementById('s-ok').textContent        = ok;
+  document.getElementById('s-review').textContent    = review;
+  document.getElementById('s-uncertain').textContent = uncertain;
+  document.getElementById('s-total').textContent     = allData.length;
+}
+
+// ── Status filter ─────────────────────────────────────────────────────────────
+function setStatusFilter(f, btn) {
+  statusFilter = f;
+  document.querySelectorAll('.controls .btn').forEach(b => {
+    b.classList.remove('active-status', 'active-low', 'active-medium', 'active-high', 'active-grav');
+  });
+  // re-apply gravity active class
+  document.querySelectorAll('.controls .btn').forEach(b => {
+    if (b.onclick && b.onclick.toString().includes('setGravityFilter')) {
+      const match = b.onclick.toString().match(/'([^']+)'/);
+      if (match && match[1] === gravityFilter) {
+        b.classList.add(gravityFilter === 'all' ? 'active-grav' : `active-${gravityFilter}`);
+      }
+    }
+  });
+  btn.classList.add('active-status');
+  renderGrid();
+}
+
+// ── Gravity filter ────────────────────────────────────────────────────────────
+function setGravityFilter(g, btn) {
+  gravityFilter = g;
+  // clear all gravity active classes
+  document.querySelectorAll('.controls .btn').forEach(b => {
+    b.classList.remove('active-low', 'active-medium', 'active-high', 'active-grav');
+  });
+  btn.classList.add(g === 'all' ? 'active-grav' : `active-${g}`);
+  renderGrid();
+}
+
+// ── Filtered data ─────────────────────────────────────────────────────────────
+function getFiltered() {
+  const query = document.getElementById('search').value.toLowerCase();
+  return allData.filter(d => {
+    // search
+    if (query && !d.image_filename?.toLowerCase().includes(query)) return false;
+
+    // status filter
+    if (statusFilter === 'review')    { if (!(d.needs_review && !d.is_uncertain && !d._approved)) return false; }
+    if (statusFilter === 'uncertain') { if (!(d.is_uncertain && !d._approved)) return false; }
+    if (statusFilter === 'approved')  { if (!d._approved) return false; }
+
+    // gravity filter
+    if (gravityFilter !== 'all') {
+      const g = d.gravity || 'unknown';
+      if (g !== gravityFilter) return false;
+    }
+
+    return true;
+  });
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────────
+function getCardClass(d) {
+  if (d._approved) return 'approved';
+  if (d.is_uncertain) return 'uncertain';
+  if (d.needs_review) return 'review';
+  return '';
+}
+
+function getBadge(d) {
+  if (d._approved) return '<span class="review-badge badge-ok">✓ Approved</span>';
+  if (d.is_uncertain) return '<span class="review-badge badge-uncertain">⚠ Uncertain</span>';
+  if (d.needs_review) return '<span class="review-badge badge-review">👁 Review</span>';
+  return '<span class="review-badge badge-ok">✓ Auto</span>';
+}
+
+function getGravClass(g) {
+  return { low: 'grav-low', medium: 'grav-medium', high: 'grav-high' }[g] || 'grav-unknown';
+}
+
+function getConfColor(c) {
+  if (c >= 0.75) return '#3dffa0';
+  if (c >= 0.50) return '#f0c040';
+  return '#ff4d6d';
+}
+
+function getCatEmoji(cat) {
+  const m = {
+    road_crack: '🛣️', street_light: '💡', garbage: '🗑️',
+    water_flood: '💧', wall_crack: '🧱', fallen_tree: '🌲'
+  };
+  return m[cat] || '📷';
+}
+
+function renderGrid() {
+  const data = getFiltered();
+
+  // Update filter summary bar
+  const summary = document.getElementById('filterSummary');
+  const desc    = document.getElementById('filterDesc');
+  const count   = document.getElementById('filterCount');
+
+  const parts = [];
+  if (statusFilter !== 'all')  parts.push(statusFilter);
+  if (gravityFilter !== 'all') parts.push(`gravity: ${gravityFilter}`);
+  const query = document.getElementById('search').value;
+  if (query) parts.push(`"${query}"`);
+
+  if (parts.length) {
+    summary.style.display = 'block';
+    desc.textContent  = parts.join(' + ');
+    count.textContent = data.length;
+  } else {
+    summary.style.display = 'none';
+  }
+
+  const grid = document.getElementById('grid');
+  if (!data.length) {
+    grid.innerHTML = '<div class="empty">NO ITEMS MATCH CURRENT FILTER</div>';
+    return;
+  }
+
+  grid.innerHTML = data.map(d => {
+    const conf    = parseFloat(d.confidence || 0);
+    const confPct = (conf * 100).toFixed(0) + '%';
+    const flags   = (d.flags || []).map(f => `<span class="flag">${f}</span>`).join('');
+    const imgContent = d.image_path
+      ? `<img src="${d.image_path}" alt="${d.image_filename}" onerror="this.style.display='none';this.parentElement.textContent='${getCatEmoji(d.category)}'" />`
+      : getCatEmoji(d.category);
+
+    return `
+    <div class="card ${getCardClass(d)}" id="card-${d._id}">
+      ${getBadge(d)}
+      <div class="img-wrap">${imgContent}</div>
+      <div class="card-body">
+        <div class="filename">${d.image_filename || 'unknown'}</div>
+        <div class="label-row">
+          <span class="tag tag-cat">${d.category || '?'}</span>
+          <span class="tag tag-grav ${getGravClass(d.gravity)}">${(d.gravity || 'unknown').toUpperCase()}</span>
+          ${d._corrected ? '<span class="tag" style="background:#1a1d26;color:#a78bfa;border:1px solid #4c1d95;font-size:10px;">CORRECTED</span>' : ''}
+        </div>
+        <div class="conf-row">
+          <div class="conf-label"><span>Confidence</span><span style="color:${getConfColor(conf)}">${confPct}</span></div>
+          <div class="conf-bar"><div class="conf-fill" style="width:${confPct};background:${getConfColor(conf)}"></div></div>
+        </div>
+        ${d.reasoning ? `<div class="reasoning">"${d.reasoning}"</div>` : ''}
+        ${flags ? `<div class="flags">${flags}</div>` : ''}
+        <div class="card-actions">
+          <button class="act-btn" onclick="approve(${d._id})">✓ Approve</button>
+          <button class="act-btn fix-btn" onclick="openEdit(${d._id})">✏ Fix</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Approve ───────────────────────────────────────────────────────────────────
+function approve(id) {
+  const d = allData.find(x => x._id === id);
+  if (d) { d._approved = true; updateStats(); renderGrid(); showToast('✓ Approved'); }
+}
+
+// ── Edit modal ────────────────────────────────────────────────────────────────
+function openEdit(id) {
+  const d = allData.find(x => x._id === id);
+  if (!d) return;
+  document.getElementById('edit-idx').value   = id;
+  document.getElementById('edit-cat').value   = d.category || 'road_crack';
+  document.getElementById('edit-grav').value  = d.gravity  || 'medium';
+  document.getElementById('edit-notes').value = d._notes   || '';
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+function saveEdit() {
+  const id    = parseInt(document.getElementById('edit-idx').value);
+  const cat   = document.getElementById('edit-cat').value;
+  const grav  = document.getElementById('edit-grav').value;
+  const notes = document.getElementById('edit-notes').value;
+  const d = allData.find(x => x._id === id);
+  if (d) {
+    d.category      = cat;
+    d.gravity       = grav;
+    d.label         = `${cat}_${grav}`;
+    d._approved     = true;
+    d._corrected    = true;
+    d._notes        = notes;
+    d.confidence    = 1.0;
+    d.needs_review  = false;
+    d.is_uncertain  = false;
+  }
+  closeModal(); updateStats(); renderGrid(); showToast('✏ Label corrected & approved');
+}
+
+// ── Export CSV ─────────────────────────────────────────────────────────────────
+function exportCSV() {
+  const rows = [
+    ['image_filename','image_path','label','category','gravity',
+     'confidence','needs_review','is_uncertain','flags','reasoning','corrected','notes']
+  ];
+  allData.forEach(d => {
+    rows.push([
+      d.image_filename, d.image_path, d.label, d.category, d.gravity,
+      d.confidence, d.needs_review, d.is_uncertain,
+      (d.flags||[]).join('|'), d.reasoning, d._corrected, d._notes
+    ]);
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v||'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'labels_reviewed.csv'; a.click();
+  showToast('⬇ Exported labels_reviewed.csv');
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ── Close modal on overlay click ──────────────────────────────────────────────
+document.getElementById('modal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('modal')) closeModal();
+});
+</script>
+</body>
+</html>

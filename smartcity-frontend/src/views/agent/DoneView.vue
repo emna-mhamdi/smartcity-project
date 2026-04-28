@@ -14,40 +14,65 @@
       <p>Aucune intervention résolue pour l'instant.</p>
     </div>
 
-    <div v-else class="table-container">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Titre</th>
-            <th>Catégorie</th>
-            <th>Statut</th>
-            <th>Assigné le</th>
-            <th>Résolu le</th>
-            <th>Durée</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="inc in incidents" :key="inc.id">
-            <td class="id-cell">#{{ inc.id }}</td>
-            <td>
+    <!-- Desktop table -->
+    <template v-else>
+      <!-- Desktop table -->
+      <div class="table-container desktop-table">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Titre</th>
+              <th>Catégorie</th>
+              <th>Statut</th>
+              <th>Assigné le</th>
+              <th>Résolu le</th>
+              <th>Durée</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="inc in incidents" :key="inc.id">
+              <td>
+                <p class="inc-title">{{ inc.title }}</p>
+                <p class="inc-desc">{{ inc.description }}</p>
+              </td>
+              <td><span class="tag">{{ inc.category?.name || '—' }}</span></td>
+              <td><span :class="['badge', inc.status]">{{ statusLabel(inc.status) }}</span></td>
+              <td class="muted">{{ inc.assigned_at ? formatDate(inc.assigned_at) : '—' }}</td>
+              <td class="muted">{{ inc.resolved_at ? formatDate(inc.resolved_at) : '—' }}</td>
+              <td>
+                <span v-if="inc.assigned_at && inc.resolved_at" class="duration-badge">
+                  {{ calcDuration(inc.assigned_at, inc.resolved_at) }}
+                </span>
+                <span v-else class="muted">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile cards -->
+      <div class="mobile-cards">
+        <div v-for="inc in incidents" :key="inc.id" class="mobile-card">
+          <div class="mobile-card-top">
+            <div class="mobile-card-main">
               <p class="inc-title">{{ inc.title }}</p>
               <p class="inc-desc">{{ inc.description }}</p>
-            </td>
-            <td><span class="tag">{{ inc.category?.name || '—' }}</span></td>
-            <td><span :class="['badge', inc.status]">{{ statusLabel(inc.status) }}</span></td>
-            <td class="muted">{{ inc.assigned_at ? formatDate(inc.assigned_at) : '—' }}</td>
-            <td class="muted">{{ inc.resolved_at ? formatDate(inc.resolved_at) : '—' }}</td>
-            <td>
-              <span v-if="inc.assigned_at && inc.resolved_at" class="duration-badge">
-                {{ calcDuration(inc.assigned_at, inc.resolved_at) }}
-              </span>
-              <span v-else class="muted">—</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </div>
+            <span :class="['badge', inc.status]">{{ statusLabel(inc.status) }}</span>
+          </div>
+          <div class="mobile-card-meta">
+            <span class="tag">{{ inc.category?.name || '—' }}</span>
+            <span v-if="inc.assigned_at && inc.resolved_at" class="duration-badge">
+              {{ calcDuration(inc.assigned_at, inc.resolved_at) }}
+            </span>
+          </div>
+          <div class="mobile-card-dates">
+            <span class="muted">Assigné : {{ inc.assigned_at ? formatDate(inc.assigned_at) : '—' }}</span>
+            <span class="muted">Résolu : {{ inc.resolved_at ? formatDate(inc.resolved_at) : '—' }}</span>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -71,7 +96,6 @@ onMounted(async () => {
   try {
     const { data } = await axios.get(`${API}/my-assignments`, { headers })
     const all = Array.isArray(data) ? data : (data?.data || [])
-    // Afficher seulement les résolus et rejetés
     incidents.value = all.filter(i => i.status === 'RESOLU' || i.status === 'REJETE')
   } catch (e) {
     error.value = e.response?.data?.message || 'Erreur lors du chargement.'
@@ -120,21 +144,36 @@ function calcDuration(start, end) {
 }
 .empty-state p { margin: 0; font-size: 0.9rem; }
 
-.table-container { background: white; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; }
+/* Desktop table */
+.desktop-table { background: white; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .table th { padding: 0.75rem 1rem; text-align: left; font-size: 0.7rem; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; background: #f8fafc; }
 .table td { padding: 0.75rem 1rem; border-top: 1px solid #f1f5f9; vertical-align: middle; }
 .table tr:hover td { background: #f8fafc; }
 
-.id-cell { color: #94a3b8; font-size: 0.75rem; }
-.inc-title { font-weight: 500; color: #0f172a; margin: 0 0 2px; }
-.inc-desc { color: #94a3b8; font-size: 0.75rem; margin: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.muted { color: #64748b; }
+/* Mobile cards */
+.mobile-cards { display: none; flex-direction: column; gap: 10px; }
+.mobile-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; gap: 8px; }
+.mobile-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.mobile-card-main { flex: 1; min-width: 0; }
+.mobile-card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mobile-card-dates { display: flex; flex-direction: column; gap: 2px; }
+
+.inc-title { font-weight: 500; color: #0f172a; margin: 0 0 2px; font-size: 0.85rem; }
+.inc-desc { color: #94a3b8; font-size: 0.75rem; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.muted { color: #64748b; font-size: 0.78rem; }
 .tag { background: #f1f5f9; color: #475569; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; }
 
-.badge { padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 600; }
+.badge { padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 .badge.RESOLU { background: #d1fae5; color: #065f46; }
 .badge.REJETE { background: #fee2e2; color: #991b1b; }
 
 .duration-badge { background: #eff6ff; color: #1e40af; padding: 2px 8px; border-radius: 20px; font-size: 0.72rem; font-weight: 600; }
+
+/* Responsive */
+@media (max-width: 768px) {
+  .page { padding: 1rem; }
+  .desktop-table { display: none; }
+  .mobile-cards { display: flex; }
+}
 </style>

@@ -6,9 +6,9 @@
         <h1>Tableau de bord</h1>
         <p class="topbar-sub">{{ today }}</p>
       </div>
-      <button class="btn-outline">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Exporter
+      <button class="btn-outline" @click="refreshAll">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23,4 23,10 17,10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+        Actualiser
       </button>
     </header>
 
@@ -105,12 +105,18 @@
               </div>
             </div>
 
-            <!-- Agents -->
+            <!-- Agents actifs -->
             <div class="card">
-              <div class="card-header"><h3>Agents actifs</h3></div>
+              <div class="card-header">
+                <h3>Agents actifs</h3>
+                <!-- Spinner shown while refreshing agents only -->
+                <svg v-if="agentsRefreshing" class="spin-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2">
+                  <polyline points="23,4 23,10 17,10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
+                </svg>
+              </div>
               <div v-if="agents.length === 0" class="empty-table">Aucun agent.</div>
               <div v-else class="agents-list">
-                <div v-for="agent in agents.slice(0, 4)" :key="agent.id" class="agent-row">
+                <div v-for="agent in agents.slice(0, 5)" :key="agent.id" class="agent-row">
                   <div class="agent-avatar">{{ agentInitials(agent.name) }}</div>
                   <div class="agent-info">
                     <p class="agent-name">{{ agent.name }}</p>
@@ -118,7 +124,8 @@
                       <div class="progress-fill" :style="{ width: agentPct(agent) + '%' }"></div>
                     </div>
                   </div>
-                  <span class="agent-count">{{ agent.assignments_count || 0 }}</span>
+                  <!-- assignments_count is now returned by the API -->
+                  <span class="agent-count">{{ agent.assignments_count ?? 0 }}</span>
                 </div>
               </div>
             </div>
@@ -177,7 +184,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
 
@@ -185,6 +192,7 @@ const auth = useAuthStore()
 const incidents = ref([])
 const agents = ref([])
 const loading = ref(true)
+const agentsRefreshing = ref(false)
 const filterStatus = ref('')
 
 const showDetailModal = ref(false)
@@ -197,27 +205,59 @@ const today = new Date().toLocaleDateString('fr-FR', {
 const API = 'http://localhost:8000/api'
 const headers = computed(() => ({ Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }))
 
+// ─── Fetch agents with fresh assignments_count ────────────────────────────────
+async function fetchAgents() {
+  agentsRefreshing.value = true
+  try {
+    const res = await axios.get(`${API}/users`, { headers: headers.value })
+    const allUsers = res.data.data || res.data
+    // assignments_count is now included by withCount('assignments') in UserController
+    agents.value = allUsers
+      .filter(u => u.role === 'agent')
+      .sort((a, b) => (b.assignments_count ?? 0) - (a.assignments_count ?? 0))
+  } catch (e) {
+    console.error('fetchAgents error:', e)
+  } finally {
+    agentsRefreshing.value = false
+  }
+}
+
+// ─── Fetch incidents ──────────────────────────────────────────────────────────
+async function fetchIncidents() {
+  try {
+    const res = await axios.get(`${API}/incidents`, { headers: headers.value })
+    incidents.value = res.data.data || res.data
+  } catch (e) {
+    console.error('fetchIncidents error:', e)
+  }
+}
+
+// ─── Refresh everything (button + polling) ────────────────────────────────────
+async function refreshAll() {
+  await Promise.all([fetchIncidents(), fetchAgents()])
+}
+
+// ─── Poll every 30 s so the dashboard stays live without manual refresh ───────
+let pollTimer = null
+
 onMounted(async () => {
   try {
-    const [incRes, userRes] = await Promise.all([
-      axios.get(`${API}/incidents`, { headers: headers.value }),
-      axios.get(`${API}/users`, { headers: headers.value }),
-    ])
-    incidents.value = incRes.data.data || incRes.data
-    const allUsers = userRes.data.data || userRes.data
-    agents.value = allUsers.filter(u => u.role === 'agent')
-  } catch (e) {
-    console.error(e)
+    await refreshAll()
   } finally {
     loading.value = false
   }
+  pollTimer = setInterval(fetchAgents, 30_000) // refresh agent counts every 30 s
 })
 
+onUnmounted(() => clearInterval(pollTimer))
+
+// ─── Detail modal ─────────────────────────────────────────────────────────────
 function openDetail(inc) {
   detailIncident.value = inc
   showDetailModal.value = true
 }
 
+// ─── Stats cards ──────────────────────────────────────────────────────────────
 const stats = computed(() => [
   {
     label: 'Total incidents',
@@ -245,6 +285,7 @@ const stats = computed(() => [
   },
 ])
 
+// ─── Donut chart ──────────────────────────────────────────────────────────────
 const statusDist = computed(() => ({
   EN_ATTENTE: incidents.value.filter(i => i.status === 'EN_ATTENTE').length,
   EN_COURS:   incidents.value.filter(i => i.status === 'EN_COURS').length,
@@ -267,13 +308,14 @@ const filteredIncidents = computed(() =>
     : incidents.value
 )
 
+// ─── Agent helpers ────────────────────────────────────────────────────────────
 function agentInitials(name) {
   return name?.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'AG'
 }
 
 function agentPct(agent) {
-  const max = Math.max(...agents.value.map(a => a.assignments_count || 0), 1)
-  return Math.round(((agent.assignments_count || 0) / max) * 100)
+  const max = Math.max(...agents.value.map(a => a.assignments_count ?? 0), 1)
+  return Math.round(((agent.assignments_count ?? 0) / max) * 100)
 }
 
 function statusLabel(s) {
@@ -324,6 +366,11 @@ function formatDate(d) {
   flex-shrink: 0;
 }
 .btn-outline:hover { border-color: #1a56db; color: #1a56db; }
+
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .page-content { padding: 1.25rem 1.5rem; flex: 1; }
 .loading-state { padding: 3rem; text-align: center; color: #94a3b8; }

@@ -92,7 +92,6 @@ async function saveCategory() {
     const { data } = await axios.post(`${API}/categories`, form.value, {
       headers: { ...headers(), 'Content-Type': 'application/json' }
     })
-    // API returns the category directly or nested — handle both
     adminData.addCategory(data.category ?? data)
     showModal.value = false
   } catch (e) {
@@ -115,15 +114,15 @@ async function deleteCategory(id) {
 
 <style scoped>
 .page { padding: 1.5rem 2rem; font-family: 'Segoe UI', sans-serif; }
-.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 10px; }
 .page-header h1 { font-size: 1.3rem; font-weight: 700; color: #0f172a; margin: 0; }
 .page-sub { color: #94a3b8; font-size: 0.82rem; margin: 3px 0 0; }
-.btn-primary { padding: 0.55rem 1.25rem; background: #1a56db; color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.btn-primary { padding: 0.55rem 1.25rem; background: #1a56db; color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .empty-state { text-align: center; padding: 3rem; color: #94a3b8; background: white; border-radius: 12px; border: 1px solid #e2e8f0; }
 
-.categories-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.categories-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .cat-card { background: white; border-radius: 12px; border: 1px solid #e2e8f0; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 12px; }
 .cat-color { width: 12px; height: 40px; border-radius: 4px; flex-shrink: 0; }
 .cat-info { flex: 1; min-width: 0; }
@@ -131,8 +130,8 @@ async function deleteCategory(id) {
 .cat-count { font-size: 0.75rem; color: #94a3b8; margin: 0; }
 .btn-delete { padding: 4px 8px; background: #fee2e2; color: #991b1b; border: none; border-radius: 6px; font-size: 0.75rem; cursor: pointer; flex-shrink: 0; }
 
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.modal { background: white; border-radius: 16px; width: 420px; max-width: 95vw; }
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1rem; }
+.modal { background: white; border-radius: 16px; width: 420px; max-width: 100%; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid #e2e8f0; }
 .modal-header h3 { font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0; }
 .close-btn { background: none; border: none; font-size: 1rem; color: #94a3b8; cursor: pointer; }
@@ -153,7 +152,7 @@ async function deleteCategory(id) {
   .categories-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
-  .modal-overlay { align-items: flex-end; }
+  .modal-overlay { align-items: flex-end; padding: 0; }
   .modal { border-radius: 16px 16px 0 0; width: 100%; }
 }
 </style>
